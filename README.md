@@ -27,7 +27,7 @@ O histórico completo de versões está em [CHANGELOG.md](CHANGELOG.md).
 
 ## Novidades da v1.3
 
-- **Impressão por nota fiscal** (tela e `python executar.py --nf 2257881 2257882`): PDF `NF_<número>.pdf`.
+- **Impressão por nota fiscal** (tela e `python executar.py --nf 1001 1002`): PDF `NF_<número>.pdf`.
 - **Impressão por data de entrega** (tela, ou `python executar.py --entrega 01/12/2026 05/12/2026` para listar e
   `--gerar` para gerar todas as listadas): PDF `ENTREGA_<de>_a_<até>.pdf` (com `_selecao_<hora>` quando só parte
   das notas do período foi marcada).
@@ -156,7 +156,7 @@ Para conferir os certificados: `python executar.py --testar-certificado`
 ## Geração por Nº da carga (recomendado)
 
 ```
-python executar.py --carga 18486
+python executar.py --carga 1234
 ```
 ou dê duplo clique em **GERAR_CARGA.bat** e digite o número da carga (várias separadas por espaço).
 
@@ -164,16 +164,16 @@ O programa:
 1. Executa `sql_server.consulta_carga` no banco com o número da carga.
 2. Gera o DANFE de cada NF-e. O protocolo vem do banco (`tbOperacaoNfe.Xml_protNfe`); a SEFAZ-SP só é
    consultada quando ele falta ou não confere. O XML completo fica guardado em `acervo_xml/`.
-3. Junta tudo, na ordem do SELECT, em **`saida/cargas/CARGA_18486.pdf`**, pronto para imprimir.
-   - Se alguma nota falhar, o arquivo se chama `CARGA_18486_INCOMPLETA.pdf` e o erro aparece na tela.
+3. Junta tudo, na ordem do SELECT, em **`saida/cargas/CARGA_1234.pdf`**, pronto para imprimir.
+   - Se alguma nota falhar, o arquivo se chama `CARGA_1234_INCOMPLETA.pdf` e o erro aparece na tela.
      Depois de corrigir, rode a mesma carga de novo: as notas já prontas não são consultadas outra vez.
    - Notas canceladas ficam fora do PDF da carga (`incluir_canceladas_no_pdf_da_carga`).
-4. Os DANFEs individuais, os XMLs e os relatórios ficam em `saida/carga_18486_<data_hora>/`.
+4. Os DANFEs individuais, os XMLs e os relatórios ficam em `saida/carga_1234_<data_hora>/`.
 
 ## Geração por nota fiscal ou por data de entrega (v1.3)
 
 ```
-python executar.py --nf 2257881 2257882
+python executar.py --nf 1001 1002
 python executar.py --entrega 01/12/2026 05/12/2026          (só lista)
 python executar.py --entrega 01/12/2026 05/12/2026 --gerar  (gera todas as listadas)
 ```

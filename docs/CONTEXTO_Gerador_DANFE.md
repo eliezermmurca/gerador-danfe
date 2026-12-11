@@ -7,7 +7,7 @@
 
 ## 1. Goal and business problem
 
-The company **the company** (São Paulo, CRT 3) issues NF-e (model 55, series 4) for poultry sales, grouped by **carga** (truck load). Their ERP authorizes NF-e at SEFAZ correctly, but **building/printing the DANFE took 15+ minutes per note and froze the system**. Goal: an in-house Python tool that, given only a **carga number**, fetches the already-authorized XMLs from the ERP database, builds the DANFEs fast (≈8 ms/note), and merges them into **one PDF per carga** for batch printing.
+The company (CRT 3) issues NF-e (model 55), grouped by **carga** (truck load). Their ERP authorizes NF-e at SEFAZ correctly, but **building/printing the DANFE took 15+ minutes per note and froze the system**. Goal: an in-house Python tool that, given only a **carga number**, fetches the already-authorized XMLs from the ERP database, builds the DANFEs fast (≈8 ms/note), and merges them into **one PDF per carga** for batch printing.
 
 ## 2. Key findings / constraints (learned the hard way)
 
@@ -38,7 +38,7 @@ SELECT NF.Xml_nfe AS XML, NF.Xml_protNfe AS PROT_NFE, NF.Canc_cStat AS CANC_CSTA
  ORDER BY S.Num_docto
 ```
 - Other DB facts: `tbSaidas.Data_v2` = delivery date (print by delivery date); `tbSaidas.Num_docto` = NF number, `Serie_seq` = series; one saída can have several `tbOperacaoNfe` rows (rejected `Status='R'` + authorized `'A'`): the row with a valid protocol wins. Customer: `tbCadastroGeral.Nome_cadastro` via `Cod_cli_for`. Boletos: `tbTituloRec` (`Chave_fato_orig` = saída) + `tbBancoCaixa`.
-- Example carga used in tests: **18486**. Sample notes: real carga data (not published).
+- Example carga used in tests: **1234**. Sample notes: real carga data (not published).
 
 ## 4. Architecture
 
@@ -78,7 +78,7 @@ gerador_danfe/
 ## 5. Usage
 
 - GUI: shortcut "Gerador de DANFE" → "Imprimir por" Carga / Nota fiscal / Data de entrega (period list with filter and multi-select) → Abrir PDF / Imprimir / Abrir pasta. Top bar shows certificate (warns <30 days to expiry) and DB status.
-- CLI: `python executar.py --carga 18486 [18487 …]`, `--nf N [N…]`, `--entrega DE [ATE] [--gerar]`, `--status-sefaz`, `--reprocessar [pasta]`, `--salvar-senha`, `--salvar-senha-sql`, `--testar-certificado`, `--testar-banco`; without args processes `entrada/`.
+- CLI: `python executar.py --carga 1234 [1235 …]`, `--nf N [N…]`, `--entrega DE [ATE] [--gerar]`, `--status-sefaz`, `--reprocessar [pasta]`, `--salvar-senha`, `--salvar-senha-sql`, `--testar-certificado`, `--testar-banco`; without args processes `entrada/`.
 - Installer: extract `GeradorDANFE_Instalador_v1.3.zip`, run `INSTALAR.bat` (→ `instalar.ps1`): finds/installs Python, creates `.venv`, installs deps, checks ODBC driver, creates shortcuts. Re-running = update (robocopy excludes `config.json`; config/cert/passwords/PDFs preserved). Passwords are never shipped; set once per machine in the Configurações tab.
 
 ## 6. config.json keys

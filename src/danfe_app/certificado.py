@@ -22,7 +22,7 @@ class ErroCertificado(Exception):
 
 
 class Certificado:
-    def __init__(self, arquivo: str | Path, senha: str):
+    def __init__(self, arquivo: str | Path, senha: str, uf: str | None = None):
         self.arquivo = Path(arquivo)
         if not self.arquivo.exists():
             raise ErroCertificado(f"arquivo de certificado não encontrado: {self.arquivo}")
@@ -36,12 +36,15 @@ class Certificado:
             ) from e
         if self.cert is None or self.chave_privada is None:
             raise ErroCertificado(f"{self.arquivo.name} não contém certificado e chave privada")
+        self.uf = uf
         self.titular = self._cn()
         self.cnpj = self._extrair_cnpj()
         self.validade = getattr(self.cert, "not_valid_after_utc", None) or \
             self.cert.not_valid_after.replace(tzinfo=timezone.utc)
         self._tmp: str | None = None
         self.par_pem: tuple[str, str] | None = None
+
+    # ------------------------------------------------------------------ info
     def _cn(self) -> str:
         try:
             return self.cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)[0].value
@@ -67,6 +70,8 @@ class Certificado:
 
     def descricao(self) -> str:
         return f"{self.titular} | CNPJ {self.cnpj or '?'} | válido até {self.validade:%d/%m/%Y}"
+
+    # ------------------------------------------------------- arquivos PEM
     def __enter__(self) -> "Certificado":
         self._tmp = tempfile.mkdtemp(prefix="danfe_cert_")
         cert_pem = os.path.join(self._tmp, "cert.pem")
