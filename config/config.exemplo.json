@@ -1,44 +1,62 @@
 {
   "ambiente": "producao",
   "uf_autor": "SP",
-
   "certificados": [
     {
       "arquivo": "certificados/certificado.pfx",
       "senha": "",
       "senha_variavel_ambiente": "DANFE_SENHA_CERT",
-      "cnpj": "",
+      "cnpj": "12345678000195",
       "uf": "SP"
     }
   ],
-
   "sql_server": {
-    "servidor": "NOME_DO_SERVIDOR",
-    "banco": "NOME_DO_BANCO",
+    "servidor": "192.168.0.10",
+    "banco": "BANCO_DO_ERP",
     "driver": "ODBC Driver 17 for SQL Server",
-    "autenticacao_windows": true,
-    "usuario": "",
+    "autenticacao_windows": false,
+    "usuario": "usuario_sql",
     "senha": "",
     "senha_variavel_ambiente": "DANFE_SENHA_SQL",
-    "consulta_carga": "SELECT XML_DA_NOTA FROM TABELA_NOTAS WHERE NUMERO_CARGA = ? ORDER BY NUMERO_NOTA",
+    "consulta_carga": "SELECT NF.Xml_nfe AS XML, NF.Xml_protNfe AS PROT_NFE, NF.Canc_cStat AS CANC_CSTAT, NF.Status AS STATUS_NFE, S.Chave_fato AS CHAVE_FATO FROM tbOperacaoNfe AS NF INNER JOIN tbSaidas AS S ON S.Chave_fato = NF.Chave_fato WHERE S.Num_carga = ? ORDER BY S.Num_docto",
     "ativo": false,
     "consulta": "SELECT XML_DA_NOTA FROM TABELA_NOTAS WHERE CHAVE_NFE = ?"
   },
-
+  "usar_protocolo_do_banco": true,
   "consultar_protocolo": true,
   "gerar_sem_protocolo": false,
   "intervalo_consulta_protocolo_segundos": 1.0,
   "incluir_canceladas_no_pdf_da_carga": false,
-
+  "boletos": {
+    "ativo": true,
+    "filial": "100",
+    "serie_carga": "001",
+    "consulta": "",
+    "local_pagamento": "",
+    "instrucoes": []
+  },
+  "monitor_sefaz": {
+    "ativo": true,
+    "intervalo_minutos": 10
+  },
   "pastas_xml": [],
   "manifestar_ciencia_automaticamente": false,
   "intervalo_entre_consultas_segundos": 2,
   "tentativas_conexao": 3,
   "timeout_segundos": 30,
   "verificar_ssl": true,
-
   "logo_emitente": "",
   "nome_arquivo_pdf": "DANFE_{numero}_{chave}.pdf",
-  "remover_do_texto_produto": [],
+  "remover_do_texto_produto": [
+    "\\[\\*DT_PRD\\*\\].*?\\[\\*DT_PRD_FIM\\*\\]"
+  ],
+  "exibir_ipi_is_sempre": true,
+  "margem_folha_mm": 4,
+  "fonte_danfe": "times",
+  "coluna_qtde_aux": {
+    "ativo": true,
+    "rotulo": "QTDE CX",
+    "regex": "Qtde_aux\\s*=\\s*([0-9.,]+)"
+  },
   "mover_entradas_processadas": true
 }

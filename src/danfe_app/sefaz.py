@@ -10,15 +10,11 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
-import io
-import ssl
 import time
-import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-import certifi
 import requests
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -80,7 +76,7 @@ def assinar_evento(evento: etree._Element, cert: Certificado) -> None:
     ref_id = inf.get("Id")
     digest = base64.b64encode(hashlib.sha1(etree.tostring(inf, method="c14n")).digest()).decode()
 
-    E = lambda tag, **at: etree.Element(f"{{{NS_DS}}}{tag}", **at)
+    E = lambda tag, **at: etree.Element(f"{{{NS_DS}}}{tag}", **at)  # noqa: E731
     sig = etree.SubElement(evento, f"{{{NS_DS}}}Signature", nsmap={None: NS_DS})
     si = etree.SubElement(sig, f"{{{NS_DS}}}SignedInfo")
     si.append(E("CanonicalizationMethod", Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"))
@@ -118,6 +114,8 @@ class ClienteSefaz:
         self.sessao.cert = cert.par_pem
         self.sessao.verify = verificar_ssl
         self.bloqueado = False  # ligado após rejeição 656 (consumo indevido)
+
+    # ---------------------------------------------------------------- HTTP
     def _post(self, url: str, action: str, corpo: str) -> etree._Element:
         headers = {"Content-Type": f'application/soap+xml; charset=utf-8; action="{action}"'}
         ultimo_erro = None
@@ -149,6 +147,8 @@ class ClienteSefaz:
                 raise ErroSefaz("FALHA_SEFAZ", f"SOAP Fault: {' '.join(falha.itertext()).strip()[:300]}")
             return xml
         raise ErroSefaz("FALHA_CONEXAO", f"SEFAZ indisponível: {ultimo_erro}")
+
+    # -------------------------------------------------------- Distribuição
     def consultar_chave(self, chave: str) -> RetornoDistribuicao:
         corpo = (
             '<nfeDistDFeInteresse xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe">'
@@ -171,6 +171,8 @@ class ClienteSefaz:
         if retorno.cstat == "656":
             self.bloqueado = True
         return retorno
+
+    # ------------------------------------------------- Ciência da operação
     def manifestar_ciencia(self, chave: str) -> tuple[str, str]:
         dh = datetime.now().astimezone().isoformat(timespec="seconds")
         env = etree.Element(f"{{{NS_NFE}}}envEvento", nsmap={None: NS_NFE}, versao="1.00")
@@ -194,8 +196,12 @@ class ClienteSefaz:
         if ret_evento is not None:
             return _texto(ret_evento, "cStat"), _texto(ret_evento, "xMotivo")
         return _texto(xml, "cStat"), _texto(xml, "xMotivo")
-# NFeConsultaProtocolo4: consulta a situação/protocolo da NF-e na SEFAZ
+
+
+# ------------------------------------------------------------------------------
+# NFeConsultaProtocolo4 — consulta a situação/protocolo da NF-e na SEFAZ
 # autorizadora da UF de emissão. Disponível ao emitente (sem captcha).
+# ------------------------------------------------------------------------------
 _SVRS = ("https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
          "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx")
 _SVAN = ("https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
@@ -296,14 +302,68 @@ def montar_proc_nfe(xml_nfe: bytes, prot_nfe: bytes) -> bytes:
     return (b'<?xml version="1.0" encoding="UTF-8"?>'
             b'<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">'
             + corpo_nfe + prot_nfe.replace(b"<?xml version='1.0' encoding='utf-8'?>\n", b"") + b"</nfeProc>")
+
+
+# ------------------------------------------------------------------------------
+# NFeStatusServico4 — situação do serviço da SEFAZ autorizadora (indicador da tela).
+# Chamar com parcimônia (minutos de intervalo): consultas repetidas geram 656.
+# ------------------------------------------------------------------------------
+URLS_STATUS_SERVICO = {  # sigla UF -> (produção, homologação)
+    "SP": ("https://nfe.fazenda.sp.gov.br/ws/nfestatusservico4.asmx",
+           "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfestatusservico4.asmx"),
+}
+
+
+@dataclass
+class RetornoStatus:
+    cstat: str
+    motivo: str
+    tempo_medio: str = ""   # tMed, em segundos
+    obs: str = ""           # xObs (motivo de paralisação, quando houver)
+
+
+def consultar_status_servico(sessao: requests.Session, url: str, tp_amb: str, cuf: str,
+                             timeout: int = 20) -> RetornoStatus:
+    corpo = (
+        '<nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeStatusServico4">'
+        f'<consStatServ xmlns="{NS_NFE}" versao="4.00"><tpAmb>{tp_amb}</tpAmb><cUF>{cuf}</cUF>'
+        "<xServ>STATUS</xServ></consStatServ></nfeDadosMsg>"
+    )
+    headers = {"Content-Type": 'application/soap+xml; charset=utf-8; '
+                               'action="http://www.portalfiscal.inf.br/nfe/wsdl/NFeStatusServico4/nfeStatusServicoNF"'}
+    try:
+        r = sessao.post(url, data=_envelope(corpo), headers=headers, timeout=timeout)
+    except requests.exceptions.SSLError as e:
+        raise ErroSefaz("FALHA_SSL", f"erro de SSL: {e}") from e
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+        raise ErroSefaz("FALHA_CONEXAO", f"sem resposta da SEFAZ: {e}") from e
+    if r.status_code == 403:
+        raise ErroSefaz("CERTIFICADO_RECUSADO", "a SEFAZ recusou o certificado (HTTP 403)")
+    try:
+        xml = etree.fromstring(r.content)
+    except etree.XMLSyntaxError as e:
+        codigo = "FALHA_SEFAZ" if r.status_code >= 500 else "RESPOSTA_INVALIDA"
+        raise ErroSefaz(codigo, f"serviço indisponível (HTTP {r.status_code})") from e
+    falha = _local(xml, "Fault")
+    if falha is not None:
+        raise ErroSefaz("FALHA_SEFAZ", f"SOAP Fault: {' '.join(falha.itertext()).strip()[:200]}")
+    ret = _local(xml, "retConsStatServ")
+    if ret is None:
+        raise ErroSefaz("RESPOSTA_INVALIDA", "resposta sem retConsStatServ")
+    return RetornoStatus(_texto(ret, "cStat"), _texto(ret, "xMotivo"), _texto(ret, "tMed"), _texto(ret, "xObs"))
+
+
+# ------------------------------------------------------------------------------
 # Confiança SSL: os servidores das SEFAZ estaduais (ex.: SP) usam cadeia ICP-Brasil,
 # ausente do pacote de certificados do Python. Monta um bundle com:
 #   certifi + repositório do Windows + certificados oficiais da ICP-Brasil (ITI).
+# ------------------------------------------------------------------------------
 URL_ICP = "acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/"
 _SSL_PREPARADO: str | None = None
 
 
 def _baixar_cadeia_icp(pasta) -> int:
+    import io, zipfile  # noqa: E401, PLC0415
     ultimo = None
     for esquema in ("https://", "http://"):
         try:
@@ -320,18 +380,19 @@ def _baixar_cadeia_icp(pasta) -> int:
                         (pasta / Path(nome).name).write_bytes(z.read(nome))
                         n += 1
             return n
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             ultimo = e
     raise RuntimeError(f"não foi possível baixar a cadeia ICP-Brasil do ITI: {ultimo}")
 
 
 def _para_pem(dado: bytes) -> list[str]:
+    import ssl  # noqa: PLC0415
     if b"-----BEGIN CERTIFICATE-----" in dado:
         txt = dado.decode("ascii", errors="ignore")
         return [b + "-----END CERTIFICATE-----\n" for b in txt.split("-----END CERTIFICATE-----") if "BEGIN" in b]
     try:
         return [ssl.DER_cert_to_PEM_cert(dado)]
-    except Exception:
+    except Exception:  # noqa: BLE001
         return []
 
 
@@ -340,6 +401,8 @@ def preparar_ssl(pasta_config) -> str:
     global _SSL_PREPARADO
     if _SSL_PREPARADO:
         return _SSL_PREPARADO
+    import ssl  # noqa: PLC0415
+    import certifi  # noqa: PLC0415
     pasta_config = Path(pasta_config)
     destino = pasta_config / "cadeia_ssl.pem"
     if destino.exists() and time.time() - destino.stat().st_mtime < 30 * 86400:
@@ -350,9 +413,9 @@ def preparar_ssl(pasta_config) -> str:
     if not any(pasta_icp.iterdir()):
         print("  Baixando cadeia de certificados ICP-Brasil (ITI) para validar os servidores da SEFAZ…", flush=True)
         try:
-            print(f"  [OK] {_baixar_cadeia_icp(pasta_icp)} certificados ICP-Brasil salvos em {pasta_icp}", flush=True)
+            print(f"  ✔ {_baixar_cadeia_icp(pasta_icp)} certificados ICP-Brasil salvos em {pasta_icp}", flush=True)
         except RuntimeError as e:
-            print(f"  [AVISO] {e}\n    Baixe manualmente http://{URL_ICP}ACcompactado.zip e extraia em {pasta_icp}",
+            print(f"  ⚠ {e}\n    Baixe manualmente http://{URL_ICP}ACcompactado.zip e extraia em {pasta_icp}",
                   flush=True)
     pems = [Path(certifi.where()).read_text(encoding="utf-8")]
     if hasattr(ssl, "enum_certificates"):

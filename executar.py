@@ -1,8 +1,8 @@
 """Gerador de DANFE em lote.
 
 Uso:
-    python executar.py --carga 1234             gera os DANFEs da carga e junta em saida/cargas/CARGA_1234.pdf
-    python executar.py --carga 1234 1235        várias cargas, uma após a outra
+    python executar.py --carga 1234            gera os DANFEs da carga e junta em saida/cargas/CARGA_1234.pdf
+    python executar.py --carga 1234 1235      várias cargas, uma após a outra
     python executar.py                          processa os .txt/.csv da pasta entrada/
     python executar.py --reprocessar            reprocessa as chaves com erro do último lote
     python executar.py --salvar-senha           grava a senha do certificado (protegida pelo Windows)
@@ -12,16 +12,13 @@ Uso:
 """
 import argparse
 import getpass
-import logging
 import sys
-from contextlib import ExitStack
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ / "src"))
 
-from danfe_app import processador, segredo, trava
-
+from danfe_app import processador, segredo, trava  # noqa: E402
 
 def adquirir_trava() -> bool:
     try:
@@ -44,11 +41,11 @@ def salvar_senha_certificado() -> int:
         try:
             cert = Certificado(arq, senha)
         except ErroCertificado as e:
-            print(f"[ERRO] {e}")
+            print(f"✖ {e}")
             return 1
         destino = Path(item.get("senha_protegida") or RAIZ / "config" / "senha_certificado.dat")
         segredo.salvar(destino, senha)
-        print(f"[OK] Senha conferida e gravada protegida pelo Windows: {destino}\n  {cert.descricao()}")
+        print(f"✔ Senha conferida e gravada protegida pelo Windows: {destino}\n  {cert.descricao()}")
     return 0
 
 
@@ -57,7 +54,7 @@ def salvar_senha_sql() -> int:
     senha = getpass.getpass(f"Senha do usuário '{cfg.get('usuario', '')}' do SQL Server: ")
     destino = Path(cfg.get("senha_protegida") or RAIZ / "config" / "senha_sql.dat")
     segredo.salvar(destino, senha)
-    print(f"[OK] Senha gravada protegida pelo Windows: {destino}")
+    print(f"✔ Senha gravada protegida pelo Windows: {destino}")
     return 0
 
 
@@ -71,15 +68,17 @@ def testar_banco() -> int:
         cur = cn.cn.cursor()
         cur.execute("SELECT @@SERVERNAME, DB_NAME(), SUSER_SNAME()")
         srv, banco, usuario = cur.fetchone()
-        print(f"[OK] Conectado: servidor {srv} | banco {banco} | usuário {usuario}")
+        print(f"✔ Conectado: servidor {srv} | banco {banco} | usuário {usuario}")
         cn.fechar()
         return 0
-    except Exception as e:
-        print(f"[ERRO] Falha na conexão: {e}")
+    except Exception as e:  # noqa: BLE001
+        print(f"✖ Falha na conexão: {e}")
         return 1
 
 
 def testar_certificados() -> int:
+    from contextlib import ExitStack
+    import logging
     cfg = processador.carregar_config()
     if not cfg["certificados"]:
         print("Nenhum certificado configurado em config/config.json")
@@ -89,17 +88,59 @@ def testar_certificados() -> int:
         return 0 if b.clientes() else 1
 
 
+def por_nota_ou_entrega(args) -> int:
+    from danfe_app import servico  # noqa: PLC0415
+    if args.nf:
+        if not all(n.isdigit() for n in args.nf):
+            print("Número de NF inválido.")
+            return 1
+        numeros = [int(n) for n in args.nf]
+        notas = processador.listar_notas(numeros=numeros)
+        faltam = sorted(set(numeros) - {n.numero for n in notas})
+        if faltam:
+            print(f"NF não encontrada no banco: {', '.join(map(str, faltam))}")
+        if not notas:
+            return 1
+        return processador.executar_notas(notas, *servico.nomes_por_nf(numeros))
+    try:
+        inicio = servico.ler_data(args.entrega[0])
+        fim = servico.ler_data(args.entrega[-1])
+    except ValueError as e:
+        print(e)
+        return 1
+    notas = processador.listar_notas(entrega=(inicio, fim))
+    for n in notas:
+        print(f"{n.entrega:%d/%m/%Y}  carga {n.carga:>6}  NF {n.numero:>9}  série {n.serie}  "
+              f"{n.situacao:<16} {n.cliente}")
+    print(f"{len(notas)} nota(s) com entrega de {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}.")
+    if not args.gerar or not notas:
+        if notas:
+            print("Para gerar o PDF de todas, repita o comando com --gerar.")
+        return 0
+    return processador.executar_notas(notas, *servico.nomes_por_entrega(inicio, fim, parcial=False))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Gera DANFEs (PDF) a partir de chaves de NF-e ou de cargas do ERP.")
     ap.add_argument("--carga", nargs="+", metavar="NUM", help="número(s) da carga")
+    ap.add_argument("--nf", nargs="+", metavar="NUM", help="número(s) da nota fiscal: gera um PDF só com elas")
+    ap.add_argument("--entrega", nargs="+", metavar="DATA",
+                    help="data de entrega (Data_v2) ou período DE ATE, em dd/mm/aaaa: lista as notas")
+    ap.add_argument("--gerar", action="store_true", help="com --entrega: gera o PDF de todas as notas listadas")
     ap.add_argument("--reprocessar", nargs="?", const="ULTIMO", metavar="PASTA_DO_LOTE",
                     help="reprocessa as chaves com erro (padrão: último lote)")
     ap.add_argument("--salvar-senha", action="store_true", help="grava a senha do certificado")
     ap.add_argument("--salvar-senha-sql", action="store_true", help="grava a senha do SQL Server")
     ap.add_argument("--testar-certificado", action="store_true", help="valida os certificados configurados")
     ap.add_argument("--testar-banco", action="store_true", help="testa a conexão com o SQL Server")
+    ap.add_argument("--status-sefaz", action="store_true", help="consulta uma vez o status do serviço da SEFAZ")
     args = ap.parse_args()
 
+    if args.status_sefaz:
+        from danfe_app import servico  # noqa: PLC0415
+        st = servico.status_sefaz()
+        print(st.texto)
+        return 0 if st.nivel == "ok" else 1
     if args.salvar_senha:
         return salvar_senha_certificado()
     if args.salvar_senha_sql:
@@ -114,6 +155,8 @@ def main() -> int:
     try:
         if args.carga:
             return processador.executar_cargas(args.carga)
+        if args.nf or args.entrega:
+            return por_nota_ou_entrega(args)
         if args.reprocessar:
             if args.reprocessar == "ULTIMO":
                 lote = processador.ultimo_lote()

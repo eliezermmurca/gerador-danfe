@@ -1,15 +1,15 @@
-﻿# Instalador do Gerador de DANFE.
-# Instala o Python (se necessário) e as bibliotecas, copia o programa e cria os atalhos.
-# Pode ser executado de novo para atualizar: config, certificados, senhas gravadas e
-# DANFEs já gerados são mantidos.
+﻿# =====================================================================
+#  Instalador do Gerador de DANFE
+#  - Instala o Python (se necessário), as bibliotecas e cria os atalhos.
+#  - Pode ser executado de novo para ATUALIZAR: mantém config, certificados,
+#    senhas gravadas e DANFEs já gerados.
+# =====================================================================
 param([string]$Destino = "C:\GeradorDANFE")
 
 $ErrorActionPreference = "Continue"   # erros tratados por $LASTEXITCODE / -ErrorAction Stop
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Origem = Split-Path -Parent $MyInvocation.MyCommand.Path
-# Pacote ZIP: programa na pasta "app" ao lado do instalador. Repositório: pasta acima.
 $App = Join-Path $Origem "app"
-if (-not (Test-Path $App)) { $App = Split-Path -Parent $Origem }
 $PyVersao = "3.12.10"
 $PyUrl = "https://www.python.org/ftp/python/$PyVersao/python-$PyVersao-amd64.exe"
 
@@ -21,9 +21,9 @@ function Falha($t)  { Write-Host ""; Write-Host "    [ERRO] $t" -ForegroundColor
 Write-Host "=============================================" -ForegroundColor Cyan
 Write-Host "      Instalador - Gerador de DANFE" -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
-if (-not (Test-Path (Join-Path $App "app_gui.pyw"))) { Falha "Arquivos do programa não encontrados. Extraia o pacote inteiro antes de executar." }
+if (-not (Test-Path $App)) { Falha "Pasta 'app' não encontrada ao lado do instalador. Extraia o ZIP inteiro antes de executar." }
 
-# 1. Pasta
+# ---------------------------------------------------------------- 1. pasta
 Etapa "Pasta de instalação"
 try {
     New-Item -ItemType Directory -Force -Path $Destino -ErrorAction Stop | Out-Null
@@ -38,19 +38,12 @@ $Atualizacao = Test-Path (Join-Path $Destino "config\config.json")
 Ok $Destino
 if ($Atualizacao) { Ok "Instalação existente encontrada: será ATUALIZADA (configurações mantidas)" }
 
-# 2. Arquivos
+# ---------------------------------------------------------------- 2. arquivos
 Etapa "Copiando arquivos do programa"
-& robocopy "$App" "$Destino" /E /NFL /NDL /NJH /NJS /NP `
-    /XD .git .venv .vs __pycache__ instalador certificados entrada xml_manual acervo_xml saida `
-    /XF config.json *.dat *.lock *.pfx *.p12 | Out-Null
+& robocopy "$App" "$Destino" /E /NFL /NDL /NJH /NJS /NP /XF config.json | Out-Null
 if ($LASTEXITCODE -ge 8) { Falha "Falha ao copiar arquivos (robocopy código $LASTEXITCODE)." }
 $cfgDestino = Join-Path $Destino "config\config.json"
-if (-not (Test-Path $cfgDestino)) {
-    $cfgOrigem = Join-Path $App "config\config.json"
-    if (-not (Test-Path $cfgOrigem)) { $cfgOrigem = Join-Path $App "config\config.exemplo.json" }
-    Copy-Item $cfgOrigem $cfgDestino
-}
-New-Item -ItemType Directory -Force -Path (Join-Path $Destino "certificados") | Out-Null
+if (-not (Test-Path $cfgDestino)) { Copy-Item (Join-Path $App "config\config.json") $cfgDestino }
 $pfx = Get-ChildItem -Path $Origem -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in ".pfx", ".p12" }
 foreach ($c in $pfx) {
     Copy-Item $c.FullName (Join-Path $Destino "certificados") -Force
@@ -58,7 +51,7 @@ foreach ($c in $pfx) {
 }
 Ok "Arquivos copiados"
 
-# 3. Python
+# ---------------------------------------------------------------- 3. python
 Etapa "Python"
 function Testar-Python([string]$exe, [string[]]$extra) {
     try {
@@ -90,7 +83,7 @@ if (-not $Py) {
     Ok "Python $PyVersao instalado"
 }
 
-# 4. Ambiente e bibliotecas
+# ---------------------------------------------------------------- 4. ambiente e bibliotecas
 Etapa "Bibliotecas do programa"
 $Venv = Join-Path $Destino ".venv"
 $VPy = Join-Path $Venv "Scripts\python.exe"
@@ -105,14 +98,14 @@ if ($LASTEXITCODE -ne 0) { Falha "Falha ao instalar as bibliotecas (verifique in
 if ($LASTEXITCODE -ne 0) { Falha "Bibliotecas instaladas, mas a verificação falhou." }
 Ok "Bibliotecas instaladas"
 
-# 5. Driver ODBC
+# ---------------------------------------------------------------- 5. driver ODBC
 Etapa "Driver do SQL Server (ODBC)"
 $drv = (Get-ItemProperty "HKLM:\SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers" -ErrorAction SilentlyContinue).PSObject.Properties.Name
 if ($drv -match "ODBC Driver 1[78] for SQL Server") { Ok "Encontrado: $(($drv -match 'ODBC Driver 1[78]') -join ', ')" }
 elseif ($drv -contains "SQL Server") { Aviso "Usando o driver 'SQL Server' que vem com o Windows (funciona). Opcional: instalar o 'ODBC Driver 18 for SQL Server'." }
 else { Aviso "Nenhum driver do SQL Server encontrado. Instale o 'ODBC Driver 18 for SQL Server' da Microsoft." }
 
-# 6. Atalhos
+# ---------------------------------------------------------------- 6. atalhos
 Etapa "Atalhos"
 $Shell = New-Object -ComObject WScript.Shell
 $VPyw = Join-Path $Venv "Scripts\pythonw.exe"
@@ -131,7 +124,7 @@ $lnk = $Shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")
 $lnk.TargetPath = (Join-Path $Destino "saida\cargas"); $lnk.Save()
 Ok "Atalhos criados na Área de Trabalho e no Menu Iniciar"
 
-# Fim
+# ---------------------------------------------------------------- fim
 Write-Host ""
 Write-Host "=============================================" -ForegroundColor Green
 Write-Host "  Instalação concluída em $Destino" -ForegroundColor Green

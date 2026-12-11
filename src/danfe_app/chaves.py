@@ -28,8 +28,7 @@ def digito_verificador(chave43: str) -> int:
 def validar_chave(chave: str) -> str | None:
     """Retorna None se a chave for válida, ou a descrição do problema."""
     if not re.fullmatch(r"\d{44}", chave):
-        digitos = len(re.sub(r"\D", "", chave))
-        return f"a chave deve ter 44 dígitos (tem {digitos})"
+        return f"a chave deve ter 44 dígitos (tem {len(re.sub(r'\D', '', chave))})"
     if chave[:2] not in UF_CODIGOS:
         return f"código de UF inválido ({chave[:2]})"
     mes = int(chave[4:6])
