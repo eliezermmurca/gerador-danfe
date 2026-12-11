@@ -1,28 +1,66 @@
-﻿GERADOR DE DANFE - INSTALAÇÃO
-=============================
+﻿GERADOR DE DANFE v1.3 - INSTALAÇÃO / ATUALIZAÇÃO
+================================================
 
-1. Extraia o pacote inteiro numa pasta (ou use a pasta clonada do repositório).
-2. (Opcional) Coloque o certificado A1 (.pfx) ao lado do INSTALAR.bat:
-   ele será copiado automaticamente.
+NOVIDADES DA v1.3
+- "Imprimir por": Carga, Nota fiscal (digite o nº da NF) ou Data de entrega
+  (escolha o período, veja a lista das notas, marque e gere).
+- Título sem código de barras (Pix/depósito) não é mais erro: a nota sai sem
+  boleto e o PDF não fica INCOMPLETO.
+- A aba "Cargas geradas" passou a se chamar "PDFs gerados".
+- Histórico completo de versões: CHANGELOG.md, na pasta do programa.
+
+NOVIDADES DA v1.2.2 (DANFE conforme o Manual do DANFE)
+- Fonte Times e tamanhos mínimos de letra exigidos pelo manual.
+- NCM em coluna junto com o código do produto.
+- "Reservado ao Fisco" maior; Informações Complementares longas continuam
+  na folha seguinte em vez de serem cortadas.
+- Rótulos do boleto um pouco maiores.
+
+NOVIDADES DA v1.2.1 (leiaute do DANFE)
+- infAdFisco passa a sair em "Informações Complementares" (MOC); o quadro
+  "Reservado ao Fisco" fica em branco, de uso exclusivo do fisco.
+- Linhas de IS e IPI em todos os itens (vazias quando a nota não tem o imposto).
+- Margem da folha reduzida de 7 para 4 mm: letras e quadros maiores.
+- Marcação do ERP [*CBENEFADIC*] removida da descrição; o cBenef aparece
+  legível na linha do NCM. Textos longos quebram dentro da coluna.
+
+NOVIDADES DA v1.2
+- O protocolo de autorização é lido do banco do ERP: a carga sai sem
+  consultar a SEFAZ (a SEFAZ fica só como reserva).
+- Indicador de status da SEFAZ-SP no topo da tela (atualiza a cada 10 min).
+- Boletos: o PDF da carga sai com cada NF seguida dos seus boletos
+  (NF 1, boletos da NF 1, NF 2, ...). Marque/desmarque "Incluir boletos".
+
+NOVIDADES DA v1.1
+- DANFE no leiaute da Reforma Tributária (NT 2026.010): CRT do emitente,
+  quadros "Total dos Produtos e Total da Nota", "Total do ICMS/IPI" e
+  "Total do IBS/CBS/IS", e base, alíquota e valor de ICMS, IBS UF,
+  IBS Município, CBS, IS e IPI em cada item.
+- Coluna QTDE CX (caixas, do Qtde_aux) ao lado da quantidade.
+
+JÁ TEM O PROGRAMA INSTALADO?
+Extraia este ZIP e rode o INSTALAR.bat. Ele atualiza o programa e mantém
+configurações, certificado, senhas gravadas e PDFs já gerados. As opções
+novas (boletos, monitor da SEFAZ, protocolo do banco) já vêm ligadas.
+
+INSTALAÇÃO NOVA
+1. Extraia este ZIP inteiro numa pasta (ex.: Downloads\GeradorDANFE_Instalador).
+2. (Opcional) Coloque o arquivo do certificado A1 (.pfx) nesta mesma pasta,
+   ao lado do INSTALAR.bat: ele será copiado automaticamente.
 3. Dê duplo clique em INSTALAR.bat e aguarde.
    - Se o Windows mostrar "O Windows protegeu o computador", clique em
      "Mais informações" > "Executar assim mesmo".
    - Se o Python não estiver instalado, o instalador baixa e instala
-     a versão oficial (python.org). É preciso ter internet.
+     sozinho (python.org). Precisa de internet.
 4. Ao terminar, o programa abre. Na aba "Configurações":
-   - selecione o certificado (.pfx) e digite a senha (fica gravada,
-     protegida pelo Windows, só para este usuário e computador);
-   - informe servidor, banco e login do SQL Server e clique em
-     "Salvar e testar conexão".
-   - Ajuste a consulta da carga (sql_server.consulta_carga) em
-     config\config.json conforme o banco do seu ERP.
-5. Pronto: na aba "Gerar DANFEs", digite o número da carga e tecle Enter.
+   - Selecione o certificado (.pfx) e digite a senha (fica gravada,
+     protegida pelo Windows, só para este usuário/computador).
+   - Confira o banco (servidor <servidor> / <banco> / <usuario>),
+     digite a senha do banco e clique em "Salvar e testar conexão".
+5. Pronto: aba "Gerar DANFEs", digite o número da carga e Enter.
 
 O programa fica em C:\GeradorDANFE (ou na pasta do usuário, se não houver
-permissão em C:\). Atalhos criados na Área de Trabalho: "Gerador de DANFE"
-e "DANFEs das Cargas".
-
-ATUALIZAR: rode o INSTALAR.bat da versão nova. Configurações, certificado,
-senhas e DANFEs já gerados são mantidos.
+permissão em C:\). Atalhos: "Gerador de DANFE" e "DANFEs das Cargas" na
+Área de Trabalho.
 
 DESINSTALAR: apague a pasta C:\GeradorDANFE e os atalhos.
